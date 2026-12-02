@@ -194,3 +194,90 @@ export function selectWrongQuestions(items = [], hasMarks = false) {
   if (!flagged) return null
   return items.filter((q) => q.is_wrong === true)
 }
+
+const FIELD_LABEL = {
+  my_answer: '我的答案',
+  correct_answer: '正确答案',
+  explanation: '解析',
+  reason: '错因',
+}
+
+/**
+ * 把合并保存的文本按小题号拆开：
+ * "（1）……\n（4）……" → { intro: '大题说明', parts: [{ no: '1', text: '…' }] }。
+ * 没有任何编号时 parts 为空，调用方保持原样展示。
+ */
+export function splitNumbered(text) {
+  const lines = String(text || '').split(/\r?\n/)
+  const intro = []
+  const parts = []
+  let cur = null
+  for (const raw of lines) {
+    const line = raw.trim()
+    if (!line) continue
+    const m =
+      line.match(/^[（(]\s*(\d+)\s*[）)]\s*(.*)$/) ||
+      line.match(/^(\d+)\s*[.、．]\s*(.+)$/)
+    if (m) {
+      if (cur) parts.push(cur)
+      cur = { no: m[1], lines: m[2] ? [m[2]] : [] }
+    } else if (cur) {
+      cur.lines.push(line)
+    } else {
+      intro.push(line)
+    }
+  }
+  if (cur) parts.push(cur)
+  return {
+    intro: intro.join('\n'),
+    parts: parts.map((p) => ({ no: p.no, text: p.lines.join('\n') })),
+  }
+}
+
+/**
+ * 把一条「大题合并」错题拆成逐小题块，供详情与打印逐题展示。
+ * 题干里没有小题号时返回 null，表示按单题原样展示。
+ */
+export function subQuestionBlocks(detail = {}) {
+  const stem = splitNumbered(detail.stem)
+  if (!stem.parts.length) return null
+  const fields = {
+    my_answer: splitNumbered(detail.my_answer),
+    correct_answer: splitNumbered(detail.correct_answer),
+    explanation: splitNumbered(detail.explanation),
+    reason: splitNumbered(detail.reason),
+  }
+  const maps = {}
+  for (const [key, f] of Object.entries(fields)) {
+    maps[key] = Object.fromEntries(f.parts.map((p) => [p.no, p.text]))
+  }
+  const nos = []
+  const seen = new Set()
+  for (const p of stem.parts) {
+    if (!seen.has(p.no)) {
+      seen.add(p.no)
+      nos.push(p.no)
+    }
+  }
+  for (const f of Object.values(fields)) {
+    for (const p of f.parts) {
+      if (!seen.has(p.no)) {
+        seen.add(p.no)
+        nos.push(p.no)
+      }
+    }
+  }
+  const blocks = nos.map((no) => ({
+    no,
+    stem: stem.parts.find((p) => p.no === no)?.text || '',
+    my_answer: maps.my_answer[no] || '',
+    correct_answer: maps.correct_answer[no] || '',
+    explanation: maps.explanation[no] || '',
+    reason: maps.reason[no] || '',
+  }))
+  const leftover = Object.entries(fields)
+    .filter(([, f]) => f.intro)
+    .map(([key, f]) => `${FIELD_LABEL[key]}：${f.intro}`)
+    .join('\n')
+  return { intro: stem.intro, blocks, leftover }
+}

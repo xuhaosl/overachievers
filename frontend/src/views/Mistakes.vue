@@ -202,11 +202,25 @@
           class="detail-img detail-figure"
         />
         <div class="detail-row" v-if="detail.title"><b>标题：</b>{{ detail.title }}</div>
-        <div class="detail-row"><b>题目：</b><span v-if="detail.question_no">第 {{ detail.question_no }} 题 </span>{{ detail.stem || '（仅截图）' }}</div>
-        <div class="detail-row"><b>我的答案：</b>{{ detail.my_answer || '-' }}</div>
-        <div class="detail-row"><b>正确答案：</b>{{ detail.correct_answer || '-' }}</div>
-        <div class="detail-row"><b>解析：</b>{{ detail.explanation || '-' }}</div>
-        <div class="detail-row"><b>错因：</b>{{ detail.reason || '-' }}</div>
+        <template v-if="detailBlocks">
+          <div class="detail-row" v-if="detailBlocks.intro"><b>大题：</b>{{ detailBlocks.intro }}</div>
+          <div v-for="b in detailBlocks.blocks" :key="b.no" class="sub-card">
+            <div class="sub-head">第 {{ b.no }} 小题</div>
+            <div class="detail-row"><b>题目：</b>{{ b.stem || '-' }}</div>
+            <div class="detail-row"><b>我的答案：</b>{{ b.my_answer || '-' }}</div>
+            <div class="detail-row"><b>正确答案：</b>{{ b.correct_answer || '-' }}</div>
+            <div class="detail-row"><b>解析：</b>{{ b.explanation || '-' }}</div>
+            <div class="detail-row"><b>错因：</b>{{ b.reason || '-' }}</div>
+          </div>
+          <div class="detail-row" v-if="detailBlocks.leftover"><b>整题补充：</b>{{ detailBlocks.leftover }}</div>
+        </template>
+        <template v-else>
+          <div class="detail-row"><b>题目：</b><span v-if="detail.question_no">第 {{ detail.question_no }} 题 </span>{{ detail.stem || '（仅截图）' }}</div>
+          <div class="detail-row"><b>我的答案：</b>{{ detail.my_answer || '-' }}</div>
+          <div class="detail-row"><b>正确答案：</b>{{ detail.correct_answer || '-' }}</div>
+          <div class="detail-row"><b>解析：</b>{{ detail.explanation || '-' }}</div>
+          <div class="detail-row"><b>错因：</b>{{ detail.reason || '-' }}</div>
+        </template>
         <div class="detail-row"><b>知识点：</b>{{ [detail.unit_names, detail.knowledge_tags].filter(Boolean).join('、') || '-' }}</div>
         <div class="detail-row"><b>所属错题集：</b>{{ detail.sets.map((s) => s.name).join('、') }}</div>
         <div class="detail-row"><b>状态：</b>{{ detail.mastered ? '已掌握' : '未掌握' }}</div>
@@ -286,6 +300,7 @@ import { Collection, MagicStick, Plus, Search } from '@element-plus/icons-vue'
 import { api, errMsg } from '../api'
 import { store, setChild } from '../store'
 import { useColWidths } from '../utils'
+import { subQuestionBlocks } from '../utils/mistakeQuestionNav'
 import MistakeEditDialog from '../components/MistakeEditDialog.vue'
 import MistakeAiDialog from '../components/MistakeAiDialog.vue'
 
@@ -313,6 +328,8 @@ const aiVisible = ref(false)
 const aiDefaultSetIds = ref([])
 const detailVisible = ref(false)
 const detail = ref(null)
+// 大题合并保存的错题：按小题号拆成逐题块展示
+const detailBlocks = computed(() => (detail.value ? subQuestionBlocks(detail.value) : null))
 
 const reviewVisible = ref(false)
 const reviewList = ref([])
@@ -688,18 +705,37 @@ function doPrint() {
     .map((m, i) => {
       const img = m.image_url ? `<div class="img"><img src="${origin}${m.image_url}" /></div>` : ''
       const figure = m.figure_url ? `<div class="img fig"><img src="${origin}${m.figure_url}" /></div>` : ''
-      const answer = printWithAnswer.value
-        ? `<div class="ans"><p><b>我的答案：</b>${esc(m.my_answer) || '-'}</p>
-           <p><b>正确答案：</b>${esc(m.correct_answer) || '-'}</p>
-           <p><b>解析：</b>${esc(m.explanation) || '-'}</p>
-           <p><b>错因：</b>${esc(m.reason) || '-'}</p></div>`
-        : ''
+      const blocks = subQuestionBlocks(m)
+      const ansOf = (b) =>
+        `<div class="ans"><p><b>我的答案：</b>${esc(b.my_answer) || '-'}</p>
+           <p><b>正确答案：</b>${esc(b.correct_answer) || '-'}</p>
+           <p><b>解析：</b>${esc(b.explanation) || '-'}</p>
+           <p><b>错因：</b>${esc(b.reason) || '-'}</p></div>`
+      let content = ''
+      if (blocks) {
+        content = `${blocks.intro ? `<div class="stem">${esc(blocks.intro)}</div>` : ''}
+          ${blocks.blocks
+            .map(
+              (b) => `<div class="sub"><div class="sub-head">第 ${esc(b.no)} 小题</div>
+                <div class="stem">${esc(b.stem) || '-'}</div>
+                ${printWithAnswer.value ? ansOf(b) : ''}</div>`,
+            )
+            .join('')}
+          ${blocks.leftover ? `<div class="stem">${esc(blocks.leftover)}</div>` : ''}`
+      } else {
+        content = `<div class="stem">${esc(m.stem) || '（仅截图）'}</div>`
+        content += printWithAnswer.value
+          ? `<div class="ans"><p><b>我的答案：</b>${esc(m.my_answer) || '-'}</p>
+             <p><b>正确答案：</b>${esc(m.correct_answer) || '-'}</p>
+             <p><b>解析：</b>${esc(m.explanation) || '-'}</p>
+             <p><b>错因：</b>${esc(m.reason) || '-'}</p></div>`
+          : ''
+      }
       return `<section class="q">
         <div class="q-head">${i + 1}. ${m.question_no ? `第 ${esc(m.question_no)} 题` : ''}</div>
         ${img}
         ${figure}
-        <div class="stem">${esc(m.stem) || '（仅截图）'}</div>
-        ${answer}
+        ${content}
       </section>`
     })
     .join('')
@@ -715,6 +751,8 @@ function doPrint() {
     .stem{line-height:1.7;margin:6px 0;}
     .ans{color:#555;font-size:13px;background:#f7f7f7;padding:6px 10px;border-radius:4px;}
     .ans p{margin:2px 0;}
+    .sub{border:1px solid #e5e5e5;border-radius:4px;padding:6px 10px;margin:6px 0;}
+    .sub-head{font-weight:600;font-size:13px;color:#409eff;}
   </style></head><body>
   <h2>${esc(childName.value)} · ${esc(printScopeLabel.value)}</h2>
   <div class="meta">共 ${rows.length} 道 · 打印日期 ${new Date().toLocaleDateString('zh-CN')}</div>
@@ -864,6 +902,19 @@ function doPrint() {
   line-height: 1.8;
   font-size: 14px;
   white-space: pre-wrap;
+}
+.sub-card {
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 8px 0;
+  background: var(--el-fill-color-lighter);
+}
+.sub-head {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-color-primary);
+  margin-bottom: 4px;
 }
 .review-head {
   display: flex;

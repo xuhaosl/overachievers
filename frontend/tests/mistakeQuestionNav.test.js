@@ -10,6 +10,8 @@ import {
   normalizeNo,
   questionOptionLabel,
   selectWrongQuestions,
+  splitNumbered,
+  subQuestionBlocks,
   sortQuestionsByNo,
 } from '../src/utils/mistakeQuestionNav.js'
 
@@ -258,4 +260,38 @@ test('手动补题：没有任何大题时不强行分组', () => {
 test('整体保存：独立题仍按单题保存', () => {
   const items = [{ no: '5', stem: '独立题', my_answer: '错', correct_answer: '对' }]
   assert.equal(buildGroupAggregate(items, 0), null)
+})
+
+test('splitNumbered：按（n）拆分，保留大题说明', () => {
+  const r = splitNumbered('第九题 阅读文章《父亲》，完成练习。\n（1） 下列词语中不能替代的是（ ）\n（4） 读文中画线的句子')
+  assert.equal(r.intro, '第九题 阅读文章《父亲》，完成练习。')
+  assert.deepEqual(r.parts.map((p) => p.no), ['1', '4'])
+  assert.equal(r.parts[0].text, '下列词语中不能替代的是（ ）')
+})
+
+test('splitNumbered：没有编号时整段作为说明', () => {
+  const r = splitNumbered('计算 3+2')
+  assert.deepEqual(r.parts, [])
+  assert.equal(r.intro, '计算 3+2')
+})
+
+test('subQuestionBlocks：逐题对齐题干、答案、解析与错因', () => {
+  const blocks = subQuestionBlocks({
+    stem: '阅读文章\n（1） 第一小问题干\n（4） 第四小问题干',
+    my_answer: '（1） D\n（4） 反复三个',
+    correct_answer: '（1） C\n（4） 强调不必',
+    explanation: '（1） 巧言令色含贬义\n（4） 结合句子分析',
+    reason: '（1） 词义理解错误\n（4） 理解偏差',
+  })
+  assert.equal(blocks.intro, '阅读文章')
+  assert.deepEqual(blocks.blocks.map((b) => b.no), ['1', '4'])
+  assert.equal(blocks.blocks[0].stem, '第一小问题干')
+  assert.equal(blocks.blocks[0].my_answer, 'D')
+  assert.equal(blocks.blocks[1].correct_answer, '强调不必')
+  assert.equal(blocks.blocks[1].reason, '理解偏差')
+  assert.equal(blocks.leftover, '')
+})
+
+test('subQuestionBlocks：单题无小题号时返回 null', () => {
+  assert.equal(subQuestionBlocks({ stem: '计算 3+2', my_answer: '5' }), null)
 })
