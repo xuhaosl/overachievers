@@ -43,16 +43,17 @@
         <el-input v-model="form.reason" type="textarea" :rows="2" placeholder="如 计算错误、概念不清、审题不清" />
       </el-form-item>
       <el-form-item label="知识点">
-        <el-select v-model="form.unit_ids" multiple filterable placeholder="优先选择已有单元" style="width: 100%">
-          <el-option-group v-for="g in unitGroups" :key="g.subject_id" :label="g.subject_name">
-            <el-option
-              v-for="u in g.units"
-              :key="u.id"
-              :value="u.id"
-              :label="`第${u.sort_no}单元${u.name ? '（' + u.name + '）' : ''}${u.term ? ' · ' + u.term : ''}`"
-            />
-          </el-option-group>
-        </el-select>
+        <el-cascader
+          v-model="form.unit_ids"
+          :options="unitCascaderOptions"
+          :props="unitCascaderProps"
+          collapse-tags
+          collapse-tags-tooltip
+          clearable
+          filterable
+          placeholder="优先选择已有单元（科目 → 学期 → 单元）"
+          style="width: 100%"
+        />
       </el-form-item>
       <el-form-item label="自由标签">
         <el-input v-model="form.knowledge_tags" placeholder="没有合适单元时自行填写，顿号分隔" maxlength="300" />
@@ -91,6 +92,7 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, errMsg } from '../api'
+import { buildUnitCascader, pruneUnitIds } from '../utils/unitCascader'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -127,6 +129,9 @@ const setGroups = computed(() => {
 })
 
 const imagePreview = computed(() => localPreview.value || props.defaults?.imageUrl || form.value.image_url || '')
+// 级联 props 必须是稳定引用，否则每次渲染都会重置选中状态
+const unitCascaderProps = { multiple: true, emitPath: false }
+const unitCascaderOptions = computed(() => buildUnitCascader(unitGroups.value))
 
 function reset() {
   const m = props.mistake
@@ -159,6 +164,9 @@ async function loadOptions() {
     ])
     setOptions.value = setsRes.data
     unitGroups.value = unitsRes.data
+    // 单元被删除后错题里会留下悬空 id，级联控件显示不了，这里顺手剔掉
+    const pruned = pruneUnitIds(form.value.unit_ids, unitGroups.value)
+    if (pruned) form.value.unit_ids = pruned
   } catch (e) {
     ElMessage.error(errMsg(e))
   }

@@ -64,9 +64,15 @@
           </el-select>
         </el-form-item>
         <el-form-item label="知识点">
-          <el-select v-model="q.unit_id" clearable filterable placeholder="全部" style="width: 200px">
-            <el-option v-for="u in unitOptions" :key="u.id" :value="u.id" :label="u.label" />
-          </el-select>
+          <el-cascader
+            v-model="q.unit_id"
+            :options="unitCascaderOptions"
+            :props="unitCascaderProps"
+            clearable
+            filterable
+            placeholder="全部"
+            style="width: 280px"
+          />
         </el-form-item>
         <el-form-item label="搜索">
           <el-input v-model="q.keyword" clearable placeholder="题干/错因/标签" style="width: 180px" @keyup.enter="loadMistakes" />
@@ -301,6 +307,7 @@ import { api, errMsg } from '../api'
 import { store, setChild } from '../store'
 import { useColWidths } from '../utils'
 import { subQuestionBlocks } from '../utils/mistakeQuestionNav'
+import { buildUnitCascader } from '../utils/unitCascader'
 import MistakeEditDialog from '../components/MistakeEditDialog.vue'
 import MistakeAiDialog from '../components/MistakeAiDialog.vue'
 
@@ -351,18 +358,10 @@ const printScopeLabel = computed(() => {
   }
   return nb
 })
-const unitOptions = computed(() => {
-  const out = []
-  for (const g of unitGroups.value) {
-    for (const u of g.units) {
-      out.push({
-        id: u.id,
-        label: `${g.subject_name} · 第${u.sort_no}单元${u.name ? '（' + u.name + '）' : ''}`,
-      })
-    }
-  }
-  return out
-})
+// 知识点筛选：科目 → 学期 → 单元，单元多时不用在长列表里翻
+// props 必须传稳定引用，否则级联控件每次渲染都会重置内部状态
+const unitCascaderProps = { emitPath: false }
+const unitCascaderOptions = computed(() => buildUnitCascader(unitGroups.value))
 const reviewCurrent = computed(() => reviewList.value[reviewIndex.value] || null)
 
 onMounted(async () => {
