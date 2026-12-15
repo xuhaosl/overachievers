@@ -112,16 +112,17 @@
               </el-form-item>
               <el-form-item label="错因"><el-input v-model="form.reason" /></el-form-item>
               <el-form-item label="知识点">
-                <el-select v-model="form.unit_ids" multiple filterable placeholder="优先选已有单元" style="width: 100%">
-                  <el-option-group v-for="g in unitGroups" :key="g.subject_id" :label="g.subject_name">
-                    <el-option
-                      v-for="u in g.units"
-                      :key="u.id"
-                      :value="u.id"
-                      :label="`第${u.sort_no}单元${u.name ? '（' + u.name + '）' : ''}${u.term ? ' · ' + u.term : ''}`"
-                    />
-                  </el-option-group>
-                </el-select>
+                <el-cascader
+                  v-model="form.unit_ids"
+                  :options="unitCascaderOptions"
+                  :props="unitCascaderProps"
+                  collapse-tags
+                  collapse-tags-tooltip
+                  clearable
+                  filterable
+                  placeholder="优先选已有单元（科目 → 学期 → 单元）"
+                  style="width: 100%"
+                />
               </el-form-item>
               <el-form-item label="自由标签">
                 <el-input v-model="form.knowledge_tags" placeholder="顿号分隔" maxlength="300" />
@@ -159,6 +160,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import { api, errMsg } from '../api'
 import { attachToNearestGroup, buildGroupAggregate, buildQuestionForm, groupSiblings, normalizeNo, questionOptionLabel, selectWrongQuestions, sortQuestionsByNo } from '../utils/mistakeQuestionNav'
+import { buildUnitCascader, pruneUnitIds } from '../utils/unitCascader'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -201,6 +203,10 @@ const form = reactive({
   unit_ids: [],
   set_ids: [],
 })
+
+// 知识点拾取：科目 → 学期 → 单元；props 用稳定引用，避免渲染重置选中态
+const unitCascaderProps = { multiple: true, emitPath: false }
+const unitCascaderOptions = computed(() => buildUnitCascader(unitGroups.value))
 
 const preview = computed(() => localPreview.value || props.imageUrl || '')
 const currentItem = computed(() => items.value[current.value] || {})
@@ -248,6 +254,9 @@ async function loadOptions() {
     ])
     setOptions.value = setsRes.data
     unitGroups.value = unitsRes.data
+    // 单元被删除后残留的悬空 id 在级联控件里显示不了，这里顺手剔掉
+    const pruned = pruneUnitIds(form.unit_ids, unitGroups.value)
+    if (pruned) form.unit_ids = pruned
   } catch (e) {
     ElMessage.error(errMsg(e))
   }
