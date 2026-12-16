@@ -1,0 +1,22 @@
+#!/bin/sh
+# 提交前隐私检查：阻止把数据库、上传图片、备份数据、密钥文件误提交进仓库。
+# 仓库是公开的，一旦提交就会永久留在 Git 历史里。
+# 启用：git config core.hooksPath .githooks
+
+blocked=$(git diff --cached --name-only --diff-filter=ACM |
+  grep -i -E '(^|/)(data|uploads)/|\.(db|sqlite|sqlite3|env|pem|key|p12|pfx|log)$|(^|/)backup[^/]*\.json$|\.(jpg|jpeg|png|webp|gif|bmp|heic)$' |
+  grep -v -E '^(docs/screenshots|frontend/public)/' || true)
+
+if [ -n "$blocked" ]; then
+  echo "" >&2
+  echo "✗ 提交被阻止：暂存区里有疑似隐私数据的文件" >&2
+  echo "$blocked" | sed 's/^/    /' >&2
+  echo "" >&2
+  echo "  数据库、上传的错题图片、备份文件、密钥都不应进入 Git。" >&2
+  echo "  处理方式：git restore --staged <文件>  将其移出本次提交。" >&2
+  echo "  确属必要（如文档截图）时，把路径加入 .githooks/pre-commit 的白名单。" >&2
+  echo "" >&2
+  exit 1
+fi
+
+exit 0
