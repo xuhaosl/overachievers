@@ -100,6 +100,9 @@ oa --json children list
   否则运行中的服务仍是旧界面。
 - **不要用 `pip install -r` 之外的方式引入新依赖**：`backend/requirements.txt` 是唯一
   后端依赖清单；`cryptography` 已列入依赖，`onnxruntime` 等仍为可选，缺失时自动降级。
+- **提交前隐私钩子**：`.githooks/pre-commit` 会拦截数据库、`data/`、`uploads/`、备份 JSON
+  和密钥/图片文件（`docs/screenshots/` 白名单放行）。克隆后执行
+  `git config core.hooksPath .githooks` 启用；该配置是本地的，不会随仓库分发。
 
 ## 指令文件维护规则（长期有效）
 

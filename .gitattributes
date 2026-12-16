@@ -1,0 +1,2 @@
+# 钩子脚本必须在任何平台都保持 LF，否则 sh 无法执行
+.githooks/* text eol=lf
