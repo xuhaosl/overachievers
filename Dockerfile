@@ -1,5 +1,7 @@
 # ---------- 阶段一：构建前端 ----------
-FROM node:20-alpine AS frontend-build
+# 固定用构建机原生架构：产物是静态文件，各平台通用。
+# 不这样写的话 arm64 会走 QEMU 模拟跑 npm install + vite build，慢到超时。
+FROM --platform=$BUILDPLATFORM node:20-alpine AS frontend-build
 WORKDIR /app/frontend
 COPY frontend/package*.json ./
 RUN npm install --no-audit --no-fund
