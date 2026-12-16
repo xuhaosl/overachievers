@@ -44,6 +44,7 @@
       </el-form-item>
       <el-form-item label="所属单元">
         <el-cascader
+          v-if="unitOptionsReady"
           v-model="form.unit_ids"
           :options="unitCascaderOptions"
           :props="unitCascaderProps"
@@ -54,6 +55,7 @@
           placeholder="优先选择已有单元（科目 → 学期 → 单元）"
           style="width: 100%"
         />
+        <el-input v-else disabled placeholder="正在加载单元…" />
       </el-form-item>
       <el-form-item label="知识点">
         <el-input v-model="form.knowledge_tags" placeholder="如 分数除法、审题不清，顿号分隔" maxlength="300" />
@@ -90,7 +92,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { api, errMsg } from '../api'
 import { buildUnitCascader, withUnknownUnits } from '../utils/unitCascader'
 
@@ -110,6 +112,9 @@ const visible = computed({
 const form = ref({})
 const setOptions = ref([])
 const unitGroups = ref([])
+// 单元选项加载完成前不渲染级联控件：此时 options 为空，
+// el-cascader 会把已有的 unit_ids 当成无效值丢掉，导致打开编辑就变空。
+const unitOptionsReady = ref(false)
 const imageFile = ref(null)
 const localPreview = ref('')
 const saving = ref(false)
@@ -157,10 +162,14 @@ function reset() {
   }
   imageFile.value = null
   localPreview.value = ''
+  unitOptionsReady.value = false
 }
 
 async function loadOptions() {
-  if (!props.childId) return
+  if (!props.childId) {
+    unitOptionsReady.value = true
+    return
+  }
   try {
     const [setsRes, unitsRes] = await Promise.all([
       api.get('/mistakes/set-options', { params: { child_id: props.childId } }),
@@ -170,6 +179,8 @@ async function loadOptions() {
     unitGroups.value = unitsRes.data
   } catch (e) {
     ElMessage.error(errMsg(e))
+  } finally {
+    unitOptionsReady.value = true
   }
 }
 
@@ -223,6 +234,19 @@ async function save() {
   if (!form.value.set_ids.length) return ElMessage.warning('请至少选择一个错题集')
   if (!form.value.stem.trim() && !imageFile.value && !form.value.image_url) {
     return ElMessage.warning('题干或图片至少需要一项')
+  }
+  // 原有单元被清空时必须二次确认，避免控件异常导致历史数据被静默写空
+  const originalUnitIds = props.mistake?.unit_ids || []
+  if (originalUnitIds.length && !form.value.unit_ids.length) {
+    try {
+      await ElMessageBox.confirm('这条错题的「所属单元」将被清空，确定保存吗？', '所属单元为空', {
+        type: 'warning',
+        confirmButtonText: '仍然保存',
+        cancelButtonText: '返回检查',
+      })
+    } catch {
+      return
+    }
   }
   const payload = {
     child_id: props.childId,
