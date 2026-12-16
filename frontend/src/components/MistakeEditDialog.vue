@@ -42,7 +42,7 @@
       <el-form-item label="错因">
         <el-input v-model="form.reason" type="textarea" :rows="2" placeholder="如 计算错误、概念不清、审题不清" />
       </el-form-item>
-      <el-form-item label="知识点">
+      <el-form-item label="所属单元">
         <el-cascader
           v-model="form.unit_ids"
           :options="unitCascaderOptions"
@@ -55,8 +55,8 @@
           style="width: 100%"
         />
       </el-form-item>
-      <el-form-item label="自由标签">
-        <el-input v-model="form.knowledge_tags" placeholder="没有合适单元时自行填写，顿号分隔" maxlength="300" />
+      <el-form-item label="知识点">
+        <el-input v-model="form.knowledge_tags" placeholder="如 分数除法、审题不清，顿号分隔" maxlength="300" />
       </el-form-item>
       <el-form-item v-if="form.figure_url" label="题目配图">
         <el-image

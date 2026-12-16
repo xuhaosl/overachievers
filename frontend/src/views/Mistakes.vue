@@ -63,7 +63,7 @@
             <el-option label="已掌握" value="true" />
           </el-select>
         </el-form-item>
-        <el-form-item label="知识点">
+        <el-form-item label="所属单元">
           <el-cascader
             v-model="q.unit_id"
             :options="unitCascaderOptions"
@@ -121,9 +121,15 @@
             </div>
           </template>
         </el-table-column>
+        <el-table-column label="所属单元" :width="widths['所属单元']" :min-width="widths['所属单元'] || 130">
+          <template #default="{ row }">
+            <span v-if="row.unit_names">{{ row.unit_names }}</span>
+            <span v-else class="muted">未填写</span>
+          </template>
+        </el-table-column>
         <el-table-column label="知识点" :width="widths['知识点']" :min-width="widths['知识点'] || 150">
           <template #default="{ row }">
-            <span>{{ [row.unit_names, row.knowledge_tags].filter(Boolean).join('、') || '-' }}</span>
+            <span>{{ row.knowledge_tags || '-' }}</span>
           </template>
         </el-table-column>
         <el-table-column label="错因" :width="widths['错因']" :min-width="widths['错因'] || 150">
@@ -227,7 +233,8 @@
           <div class="detail-row"><b>解析：</b>{{ detail.explanation || '-' }}</div>
           <div class="detail-row"><b>错因：</b>{{ detail.reason || '-' }}</div>
         </template>
-        <div class="detail-row"><b>知识点：</b>{{ [detail.unit_names, detail.knowledge_tags].filter(Boolean).join('、') || '-' }}</div>
+        <div class="detail-row"><b>所属单元：</b>{{ detail.unit_names || '未填写' }}</div>
+        <div class="detail-row"><b>知识点：</b>{{ detail.knowledge_tags || '-' }}</div>
         <div class="detail-row"><b>所属错题集：</b>{{ detail.sets.map((s) => s.name).join('、') }}</div>
         <div class="detail-row"><b>状态：</b>{{ detail.mastered ? '已掌握' : '未掌握' }}</div>
       </div>
@@ -358,7 +365,7 @@ const printScopeLabel = computed(() => {
   }
   return nb
 })
-// 知识点筛选：科目 → 学期 → 单元，单元多时不用在长列表里翻
+// 所属单元筛选：科目 → 学期 → 单元，单元多时不用在长列表里翻
 // props 必须传稳定引用，否则级联控件每次渲染都会重置内部状态
 const unitCascaderProps = { emitPath: false }
 const unitCascaderOptions = computed(() => buildUnitCascader(unitGroups.value))
