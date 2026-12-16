@@ -92,7 +92,7 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api, errMsg } from '../api'
-import { buildUnitCascader, pruneUnitIds } from '../utils/unitCascader'
+import { buildUnitCascader, withUnknownUnits } from '../utils/unitCascader'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -131,7 +131,11 @@ const setGroups = computed(() => {
 const imagePreview = computed(() => localPreview.value || props.defaults?.imageUrl || form.value.image_url || '')
 // 级联 props 必须是稳定引用，否则每次渲染都会重置选中状态
 const unitCascaderProps = { multiple: true, emitPath: false }
-const unitCascaderOptions = computed(() => buildUnitCascader(unitGroups.value))
+const baseUnitOptions = computed(() => buildUnitCascader(unitGroups.value))
+// 历史错题引用的单元若已不在单元列表里，也补成选项显示出来，不静默丢弃
+const unitCascaderOptions = computed(() =>
+  withUnknownUnits(baseUnitOptions.value, form.value.unit_ids || [], unitGroups.value),
+)
 
 function reset() {
   const m = props.mistake
@@ -164,9 +168,6 @@ async function loadOptions() {
     ])
     setOptions.value = setsRes.data
     unitGroups.value = unitsRes.data
-    // 单元被删除后错题里会留下悬空 id，级联控件显示不了，这里顺手剔掉
-    const pruned = pruneUnitIds(form.value.unit_ids, unitGroups.value)
-    if (pruned) form.value.unit_ids = pruned
   } catch (e) {
     ElMessage.error(errMsg(e))
   }

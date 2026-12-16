@@ -160,7 +160,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import { api, errMsg } from '../api'
 import { attachToNearestGroup, buildGroupAggregate, buildQuestionForm, groupSiblings, normalizeNo, questionOptionLabel, selectWrongQuestions, sortQuestionsByNo } from '../utils/mistakeQuestionNav'
-import { buildUnitCascader, pruneUnitIds } from '../utils/unitCascader'
+import { buildUnitCascader, withUnknownUnits } from '../utils/unitCascader'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -206,7 +206,11 @@ const form = reactive({
 
 // 知识点拾取：科目 → 学期 → 单元；props 用稳定引用，避免渲染重置选中态
 const unitCascaderProps = { multiple: true, emitPath: false }
-const unitCascaderOptions = computed(() => buildUnitCascader(unitGroups.value))
+const baseUnitOptions = computed(() => buildUnitCascader(unitGroups.value))
+// 历史引用找不到单元时补成选项，不静默丢弃
+const unitCascaderOptions = computed(() =>
+  withUnknownUnits(baseUnitOptions.value, form.unit_ids || [], unitGroups.value),
+)
 
 const preview = computed(() => localPreview.value || props.imageUrl || '')
 const currentItem = computed(() => items.value[current.value] || {})
@@ -254,9 +258,6 @@ async function loadOptions() {
     ])
     setOptions.value = setsRes.data
     unitGroups.value = unitsRes.data
-    // 单元被删除后残留的悬空 id 在级联控件里显示不了，这里顺手剔掉
-    const pruned = pruneUnitIds(form.unit_ids, unitGroups.value)
-    if (pruned) form.unit_ids = pruned
   } catch (e) {
     ElMessage.error(errMsg(e))
   }
