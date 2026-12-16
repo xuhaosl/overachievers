@@ -47,10 +47,12 @@ export function buildUnitCascader(groups = []) {
       byTerm.get(term).units.push(unit)
     }
     terms.sort((a, b) => (a.rank === b.rank ? 0 : a.rank < b.rank ? -1 : 1))
-    const children =
-      terms.length <= 1
-        ? (terms[0]?.units || []).map(unitNode)
-        : terms.map((t) => ({ value: t.value, label: t.label, children: t.units.map(unitNode) }))
+    // 始终保留学期层：历史数据和新数据看到的结构必须一致
+    const children = terms.map((t) => ({
+      value: t.value,
+      label: t.label,
+      children: t.units.map(unitNode),
+    }))
     if (!children.length) continue
     options.push({ value: `subject-${group.subject_id}`, label: group.subject_name, children })
   }
@@ -58,14 +60,26 @@ export function buildUnitCascader(groups = []) {
 }
 
 /**
- * 过滤掉单元已被删除的悬空引用，避免级联控件里显示成一串数字。
- * 返回 null 表示没有变化，调用方可直接沿用原数组。
+ * 把当前单元列表里找不到的历史引用补成一个分组，保证已选内容不会显示为空白。
+ * 只做展示兜底，绝不自动删除这些 id —— 历史数据由用户自己决定是否清理。
  */
-export function pruneUnitIds(ids = [], groups = []) {
+export function withUnknownUnits(options = [], ids = [], groups = []) {
   const alive = new Set()
   for (const group of groups || []) {
     for (const unit of group.units || []) alive.add(unit.id)
   }
-  const kept = (ids || []).filter((id) => alive.has(id))
-  return kept.length === (ids || []).length ? null : kept
+  const unknown = []
+  for (const id of ids || []) {
+    if (!alive.has(id) && !unknown.includes(id)) unknown.push(id)
+  }
+  if (!unknown.length) return options
+  return [
+    ...options,
+    {
+      value: 'subject-unknown',
+      label: '历史单元（未匹配）',
+      children: unknown.map((id) => ({ value: id, label: `单元 #${id}` })),
+    },
+  ]
 }
+
