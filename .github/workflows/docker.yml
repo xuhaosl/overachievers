@@ -12,6 +12,8 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # 卡住时快速失败，避免像之前那样干等到 6 小时被强制取消
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
