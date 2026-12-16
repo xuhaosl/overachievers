@@ -778,7 +778,7 @@ def _score_context(db: Session, score: Score | None, subject_id: int | None, chi
 
 
 def _match_units(db: Session, subject_id: int | None, names: list[str]) -> list[int]:
-    """把 AI 给出的知识点名匹配到系统单元；匹配不上则保留为自由标签。"""
+    """把 AI 给出的知识点名匹配到系统单元；匹配不上则保留为知识点标签。"""
     if not subject_id or not names:
         return []
     units = db.scalars(select(Unit).where(Unit.subject_id == subject_id)).all()

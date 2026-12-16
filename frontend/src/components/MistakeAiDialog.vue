@@ -111,7 +111,7 @@
                 <el-input v-model="form.explanation" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }" />
               </el-form-item>
               <el-form-item label="错因"><el-input v-model="form.reason" /></el-form-item>
-              <el-form-item label="知识点">
+              <el-form-item label="所属单元">
                 <el-cascader
                   v-model="form.unit_ids"
                   :options="unitCascaderOptions"
@@ -124,8 +124,8 @@
                   style="width: 100%"
                 />
               </el-form-item>
-              <el-form-item label="自由标签">
-                <el-input v-model="form.knowledge_tags" placeholder="顿号分隔" maxlength="300" />
+              <el-form-item label="知识点">
+                <el-input v-model="form.knowledge_tags" placeholder="如 分数除法、审题不清，顿号分隔" maxlength="300" />
               </el-form-item>
             </el-form>
           </div>
