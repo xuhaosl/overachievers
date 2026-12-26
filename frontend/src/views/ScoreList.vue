@@ -69,6 +69,17 @@
             <template #default="{ row }">{{ shortTerm(row.term) }}</template>
           </el-table-column>
           <el-table-column
+            v-if="tab === 'mock'"
+            label="第几次"
+            :width="sw.mock_seq"
+            :min-width="sw.mock_seq || 90"
+            sortable
+            :sort-method="(a, b) => (a.mock_seq || 0) - (b.mock_seq || 0)"
+          >
+            <template #default="{ row }">{{ row.mock_seq ? `第${row.mock_seq}次` : '-' }}</template>
+          </el-table-column>
+          <el-table-column
+            v-else
             prop="unit_names"
             label="单元"
             :width="sw.unit_names"
@@ -201,6 +212,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { api, errMsg } from '../api'
 import { store } from '../store'
 import { earnedLabel, examTypes, gradeLabel, rankNum, shortTerm, useColWidths } from '../utils'
+import { mockSequences } from '../utils/mockExam'
 import ScoreEditDialog from '../components/ScoreEditDialog.vue'
 import ExamEditDialog from '../components/ExamEditDialog.vue'
 
@@ -297,6 +309,13 @@ async function load() {
     }
     Object.keys(params).forEach((k) => params[k] == null && delete params[k])
     const { data } = await api.get('/scores', { params })
+    // 摸底考试列表：按孩子 + 学科 + 学期自动编号「第几次」
+    if (tab.value === 'mock') {
+      const seq = mockSequences(data)
+      data.forEach((s) => {
+        s.mock_seq = seq.get(s.id)
+      })
+    }
     list.value = data
   } catch (e) {
     ElMessage.error(errMsg(e))
