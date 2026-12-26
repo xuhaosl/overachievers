@@ -70,7 +70,7 @@
           </el-table-column>
           <el-table-column
             v-if="tab === 'mock'"
-            label="第几次"
+            label="考次"
             :width="sw.mock_seq"
             :min-width="sw.mock_seq || 90"
             sortable
@@ -309,7 +309,7 @@ async function load() {
     }
     Object.keys(params).forEach((k) => params[k] == null && delete params[k])
     const { data } = await api.get('/scores', { params })
-    // 摸底考试列表：按孩子 + 学科 + 学期自动编号「第几次」
+    // 摸底考试列表：按孩子 + 学科 + 学期自动编号「考次」
     if (tab.value === 'mock') {
       const seq = mockSequences(data)
       data.forEach((s) => {
