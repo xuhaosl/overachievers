@@ -115,15 +115,8 @@
             </span>
           </div>
         </div>
-        <el-form inline class="filter mock-rank-filter">
-          <el-form-item label="学期">
-            <el-select v-model="mockRankTerm" style="width: 150px" @change="renderMockRank">
-              <el-option v-for="t in mockTermOptions" :key="t.value" :value="t.value" :label="t.label" />
-            </el-select>
-          </el-form-item>
-        </el-form>
         <el-card shadow="never">
-          <el-empty v-if="mockRankEmpty" description="该学期暂无摸底成绩" :image-size="60" />
+          <el-empty v-if="mockRankEmpty" description="当前时间范围内暂无摸底成绩" :image-size="60" />
           <div v-show="!mockRankEmpty" ref="mockRankChartEl" class="chart"></div>
         </el-card>
       </template>
@@ -213,11 +206,6 @@ async function loadData() {
     const opts = termOptions.value
     if (!opts.some((t) => t.value === rankTerm.value)) {
       rankTerm.value = opts.length ? opts[opts.length - 1].value : ''
-    }
-    // 摸底排名学期：当前值失效时选中最近有摸底成绩的学期
-    const mopts = mockTermOptions.value
-    if (!mopts.some((t) => t.value === mockRankTerm.value)) {
-      mockRankTerm.value = mopts.length ? mopts[mopts.length - 1].value : ''
     }
     render()
   } catch (err) {
@@ -674,30 +662,12 @@ function showTermRankChart() {
   nextTick(() => termRankChart?.resize())
 }
 
-// ---------- 摸底排名：只统计选定学期的摸底考试（与学期排名的统计口径一致） ----------
-const mockRankTerm = ref('')
+// ---------- 摸底排名：统计范围跟随顶部时间筛选 ----------
 const mockRankChartEl = ref(null)
 let mockRankChart = null
 const mockRankEmpty = ref(false)
 const mockLegend = ref([])
 const mockHide = ref(new Set())
-
-// 摸底排名学期下拉：有摸底成绩的学期，按最早成绩日期排序
-const mockTermOptions = computed(() => {
-  const m = new Map()
-  for (const x of rawScores.value) {
-    if (x.type !== '摸底考试') continue
-    const cur = m.get(x.term)
-    if (!cur) m.set(x.term, { min: x.date, short: x.term_short || '' })
-    else {
-      if (x.date < cur.min) cur.min = x.date
-      if (!cur.short && x.term_short) cur.short = x.term_short
-    }
-  }
-  return [...m.entries()]
-    .sort((a, b) => (a[1].min > b[1].min ? 1 : -1))
-    .map(([value, v]) => ({ value, label: v.short || value }))
-})
 
 function toggleMock(name) {
   const next = new Set(mockHide.value)
@@ -708,7 +678,7 @@ function toggleMock(name) {
 
 function renderMockRank() {
   if (!mockRankChartEl.value) return
-  const rows = rawScores.value.filter((x) => x.type === '摸底考试' && x.term === mockRankTerm.value)
+  const rows = allScores.value.filter((x) => x.type === '摸底考试')
   const data = rankDataFromRows(rows)
   if (!data) {
     mockRankEmpty.value = true
@@ -882,10 +852,6 @@ h3 {
 }
 .rank-title {
   margin-top: 14px;
-}
-/* 摸底排名：学期选择栏贴紧图表，去掉多余上边距 */
-.mock-rank-filter {
-  margin: 0 0 6px;
 }
 /* 曲线标题行：标题居左、点选控件居右 */
 .chart-head {
