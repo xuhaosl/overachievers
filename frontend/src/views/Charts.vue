@@ -133,6 +133,7 @@ import { ElMessage } from 'element-plus'
 import { api, errMsg } from '../api'
 import { store, setChild } from '../store'
 import { gradeLabel, inferTerm, ratePercent, rankNum, rankText } from '../utils'
+import { mockSequences } from '../utils/mockExam'
 
 const route = useRoute()
 const childId = ref(store.childId)
@@ -352,9 +353,13 @@ function rankTooltip(p) {
   return `${p.seriesName}<br/>${p.value[0]}<br/>第 <b>${p.value[1]}</b> 名`
 }
 
-// 图表横轴类目短标签：期中期末视图"N上末"；单元测验视图"N上N"（短学期名+单元序号），无单元显示"？"
-function catLabel(row, isTotal) {
+// 图表横轴类目短标签：期中期末"N上末"；摸底考试"N上第N次"；单元测验"N上N"（短学期名+单元序号）
+function catLabel(row, isTotal, mockSeq) {
   if (isTotal) return `${row.term_short || ''}末`
+  if (row.type === '摸底考试') {
+    const n = mockSeq?.get(row.id)
+    return n ? `${row.term_short || ''}第${n}次` : `${row.term_short || ''}摸底`
+  }
   const nos = [...(row.unit_names || '').matchAll(/第(\d+)单元/g)].map((m) => m[1])
   return `${row.term_short || ''}${nos.join('') || '?'}`
 }
@@ -374,7 +379,11 @@ function renderSingle(typeFilters, withTotal = false) {
 
   // 简写标签：期中期末视图里，单科成绩与场次同口径（"N上末"），同学期归入同一类目
   const isTotalView = typeFilters.includes('期中考试') || typeFilters.includes('期末考试')
-  const unitLabel = (row) => catLabel(row, isTotalView)
+  // 摸底考试的考次编号（全量成绩，与成绩列表口径一致）
+  const mockSeq = typeFilters.includes('摸底考试')
+    ? mockSequences(rawScores.value.filter((s) => s.type === '摸底考试'))
+    : new Map()
+  const unitLabel = (row) => catLabel(row, isTotalView, mockSeq)
   const examLabel = (e) => catLabel(e, true)
 
   // 收集类目（label 去重，按日期排序）
@@ -737,11 +746,14 @@ function exportView() {
   const types = typeMap[chartType.value] || []
   const pickedIds = new Set(subjects.value.map((s) => s.id))
   const isTotal = chartType.value === 'total'
+  const mockSeq = types.includes('摸底考试')
+    ? mockSequences(rawScores.value.filter((s) => s.type === '摸底考试'))
+    : new Map()
   const scoreRows = allScores.value
     .filter((x) => types.includes(x.type) && pickedIds.has(x.subject_id))
     .map((x) => ({
       学科: x.subject_name,
-      类目: catLabel(x, isTotal),
+      类目: catLabel(x, isTotal, mockSeq),
       日期: x.date,
       学期: x.term_short || x.term,
       得分: x.earned,
