@@ -103,6 +103,9 @@ oa --json children list
 - **提交前隐私钩子**：`.githooks/pre-commit` 会拦截数据库、`data/`、`uploads/`、备份 JSON
   和密钥/图片文件（`docs/screenshots/` 白名单放行）。克隆后执行
   `git config core.hooksPath .githooks` 启用；该配置是本地的，不会随仓库分发。
+- **摸底考试是独立成绩类型**：`scores.type = "摸底考试"`，单科逐条录入、不建场次、不关联单元；
+  不进总览（最新成绩/平均分/最近考试），不进学期排名；「单科成绩」列表用 `exclude_type`
+  排除它，成绩列表与成长曲线各有一个独立的「摸底考试」子页。
 
 ## 指令文件维护规则（长期有效）
 

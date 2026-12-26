@@ -20,6 +20,10 @@
           <el-icon><component :is="icons.Tickets" /></el-icon>
           <span>考试场次</span>
         </el-menu-item>
+        <el-menu-item index="/list?tab=mock">
+          <el-icon><component :is="icons.EditPen" /></el-icon>
+          <span>摸底考试</span>
+        </el-menu-item>
       </el-sub-menu>
       <el-sub-menu v-else-if="r.path === '/charts'" index="/charts">
         <template #title>
@@ -33,6 +37,10 @@
         <el-menu-item index="/charts?type=total">
           <el-icon><component :is="icons.TrendCharts" /></el-icon>
           <span>期中期末</span>
+        </el-menu-item>
+        <el-menu-item index="/charts?type=mock">
+          <el-icon><component :is="icons.TrendCharts" /></el-icon>
+          <span>摸底考试</span>
         </el-menu-item>
         <el-menu-item index="/charts?type=term">
           <el-icon><component :is="icons.TrendCharts" /></el-icon>
