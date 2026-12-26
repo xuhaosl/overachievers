@@ -100,6 +100,33 @@
       <el-card shadow="never">
         <div ref="rankChartEl" class="chart"></div>
       </el-card>
+      <template v-if="chartType === 'mock'">
+        <div class="chart-head rank-title">
+          <h3>摸底排名</h3>
+          <div class="legend-line">
+            <span
+              v-for="it in mockLegend"
+              :key="it.name"
+              class="lg"
+              :class="{ off: mockHide.has(it.name) }"
+              @click="toggleMock(it.name)"
+            >
+              <i :style="{ background: it.color }"></i>{{ it.name }}
+            </span>
+          </div>
+        </div>
+        <el-form inline class="filter mock-rank-filter">
+          <el-form-item label="学期">
+            <el-select v-model="mockRankTerm" style="width: 150px" @change="renderMockRank">
+              <el-option v-for="t in mockTermOptions" :key="t.value" :value="t.value" :label="t.label" />
+            </el-select>
+          </el-form-item>
+        </el-form>
+        <el-card shadow="never">
+          <el-empty v-if="mockRankEmpty" description="该学期暂无摸底成绩" :image-size="60" />
+          <div v-show="!mockRankEmpty" ref="mockRankChartEl" class="chart"></div>
+        </el-card>
+      </template>
       </template>
     </template>
   </div>
@@ -187,6 +214,11 @@ async function loadData() {
     if (!opts.some((t) => t.value === rankTerm.value)) {
       rankTerm.value = opts.length ? opts[opts.length - 1].value : ''
     }
+    // 摸底排名学期：当前值失效时选中最近有摸底成绩的学期
+    const mopts = mockTermOptions.value
+    if (!mopts.some((t) => t.value === mockRankTerm.value)) {
+      mockRankTerm.value = mopts.length ? mopts[mopts.length - 1].value : ''
+    }
     render()
   } catch (err) {
     ElMessage.error(errMsg(err))
@@ -240,14 +272,24 @@ function setEmpty() {
 function render() {
   if (!childId.value) return setEmpty()
   // 学期排名视图：只绘制学期排名柱状图
-  if (chartType.value === 'term') return renderTermRank()
+  if (chartType.value === 'term') {
+    mockRankChart?.dispose()
+    mockRankChart = null
+    return renderTermRank()
+  }
   // 每个曲线视图对应一组成绩类型；期中期末页额外叠加场次总分/总排名线
   const typeMap = {
     single: ['单元测试'],
     total: ['期中考试', '期末考试'],
     mock: ['摸底考试'],
   }
-  return renderSingle(typeMap[chartType.value] || [], chartType.value === 'total')
+  renderSingle(typeMap[chartType.value] || [], chartType.value === 'total')
+  if (chartType.value === 'mock') {
+    nextTick(() => renderMockRank())
+  } else {
+    mockRankChart?.dispose()
+    mockRankChart = null
+  }
 }
 
 // 横坐标类目 → 日期映射：tooltip 按 label 反查原始数据
@@ -539,10 +581,8 @@ function termRankTooltip(params) {
   return `${arr[0].axisValue}：合计 <b>${total}</b> 次${lines.length ? '<br/>' + lines.join('<br/>') : ''}`
 }
 
-// 学期排名数据计算（绘图与导出共用）：该学期成绩 → 人员/各人各科次数/学科顺序与颜色
-function termRankData() {
-  // 摸底考试不参与学期排名统计
-  const rows = rawScores.value.filter((x) => x.term === rankTerm.value && x.type !== '摸底考试')
+// 排名统计（学期排名与摸底排名共用）：一批成绩 → 人员/各人各科次数/学科顺序与颜色
+function rankDataFromRows(rows) {
   if (!rows.length) return null
   // 横轴人员：孩子 + 按成绩日期推算班级的全部竞争对手（含 0 次）
   const child = store.children.find((c) => c.id === childId.value)
@@ -578,6 +618,13 @@ function termRankData() {
   const order = new Map(subjects.value.map((s, i) => [s.name, i]))
   subjOrder.sort((a, b) => (order.get(a) ?? 999) - (order.get(b) ?? 999))
   return { people, counts, subjColor, subjOrder }
+}
+
+// 学期排名数据（排除摸底考试）
+function termRankData() {
+  return rankDataFromRows(
+    rawScores.value.filter((x) => x.term === rankTerm.value && x.type !== '摸底考试'),
+  )
 }
 
 function renderTermRank() {
@@ -625,6 +672,79 @@ function showTermRankChart() {
     termRankChart = echarts.init(termRankChartEl.value)
   }
   nextTick(() => termRankChart?.resize())
+}
+
+// ---------- 摸底排名：只统计选定学期的摸底考试（与学期排名的统计口径一致） ----------
+const mockRankTerm = ref('')
+const mockRankChartEl = ref(null)
+let mockRankChart = null
+const mockRankEmpty = ref(false)
+const mockLegend = ref([])
+const mockHide = ref(new Set())
+
+// 摸底排名学期下拉：有摸底成绩的学期，按最早成绩日期排序
+const mockTermOptions = computed(() => {
+  const m = new Map()
+  for (const x of rawScores.value) {
+    if (x.type !== '摸底考试') continue
+    const cur = m.get(x.term)
+    if (!cur) m.set(x.term, { min: x.date, short: x.term_short || '' })
+    else {
+      if (x.date < cur.min) cur.min = x.date
+      if (!cur.short && x.term_short) cur.short = x.term_short
+    }
+  }
+  return [...m.entries()]
+    .sort((a, b) => (a[1].min > b[1].min ? 1 : -1))
+    .map(([value, v]) => ({ value, label: v.short || value }))
+})
+
+function toggleMock(name) {
+  const next = new Set(mockHide.value)
+  next.has(name) ? next.delete(name) : next.add(name)
+  mockHide.value = next
+  renderMockRank()
+}
+
+function renderMockRank() {
+  if (!mockRankChartEl.value) return
+  const rows = rawScores.value.filter((x) => x.type === '摸底考试' && x.term === mockRankTerm.value)
+  const data = rankDataFromRows(rows)
+  if (!data) {
+    mockRankEmpty.value = true
+    mockLegend.value = []
+    mockRankChart?.clear()
+    return
+  }
+  mockRankEmpty.value = false
+  const { people, counts, subjColor, subjOrder } = data
+  mockLegend.value = subjOrder.map((name) => ({ name, color: subjColor.get(name) }))
+  if (!mockRankChart || mockRankChart.getDom() !== mockRankChartEl.value) {
+    mockRankChart?.dispose()
+    mockRankChart = echarts.init(mockRankChartEl.value)
+  }
+  nextTick(() => mockRankChart?.resize())
+  mockRankChart.setOption(
+    {
+      tooltip: { trigger: 'axis', formatter: termRankTooltip },
+      grid: { left: 30, right: 15, top: 18, bottom: 26 },
+      xAxis: { type: 'category', data: people, axisLabel: { interval: 0, fontSize: 11 } },
+      yAxis: { type: 'value', minInterval: 1, name: '次数', nameLocation: 'start', nameGap: 16 },
+      series: subjOrder
+        .filter((name) => !mockHide.value.has(name))
+        .map((name) => ({
+          name,
+          type: 'bar',
+          barMaxWidth: 26,
+          barGap: '0%',
+          barCategoryGap: '40%',
+          color: subjColor.get(name),
+          label: { show: true, position: 'inside', fontSize: 10, formatter: (p) => (p.value > 0 ? p.value : '') },
+          data: people.map((p) => counts.get(p).get(name) || 0),
+        })),
+    },
+    true,
+  )
 }
 
 // ---------- 导出数据：当前板块图表数据导出为 Excel（xlsx 按需加载，不进主包） ----------
@@ -762,6 +882,10 @@ h3 {
 }
 .rank-title {
   margin-top: 14px;
+}
+/* 摸底排名：学期选择栏贴紧图表，去掉多余上边距 */
+.mock-rank-filter {
+  margin: 0 0 6px;
 }
 /* 曲线标题行：标题居左、点选控件居右 */
 .chart-head {
