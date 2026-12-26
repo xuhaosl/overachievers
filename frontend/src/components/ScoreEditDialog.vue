@@ -137,6 +137,7 @@ import { currentClassRec, earnedLabel, examTypes, gradeLabel, inferTerm, pickCla
 const props = defineProps({
   modelValue: Boolean,
   score: { type: Object, default: null }, // null = 新建（录一条）
+  defaultType: { type: String, default: null }, // 新建时的默认类型（摸底考试页传「摸底考试」）
 })
 const emit = defineEmits(['update:modelValue', 'saved'])
 
@@ -181,7 +182,7 @@ function emptySingle() {
   return {
     child_id: store.childId ?? null,
     subject_id: null,
-    type: '单元测试',
+    type: props.defaultType || '单元测试',
     unit_ids: [],
     date: today(),
     regular_score: null,

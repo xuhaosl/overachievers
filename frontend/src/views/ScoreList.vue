@@ -1,7 +1,7 @@
 <template>
   <div>
-    <!-- ============ 单科成绩 ============ -->
-    <div v-if="tab === 'single'">
+    <!-- ============ 单科成绩 / 摸底考试（共用表格） ============ -->
+    <div v-if="tab === 'single' || tab === 'mock'">
         <div class="page-head">
           <h3>{{ pageTitle }}</h3>
         </div>
@@ -17,7 +17,7 @@
               <el-option v-for="s in subjects" :key="s.id" :value="s.id" :label="s.name" />
             </el-select>
           </el-form-item>
-          <el-form-item label="类型">
+          <el-form-item v-if="tab !== 'mock'" label="类型">
             <el-select v-model="q.type" clearable style="width: 120px">
               <el-option v-for="t in examTypes" :key="t" :value="t" :label="t" />
             </el-select>
@@ -101,7 +101,7 @@
     </div>
 
     <!-- ============ 考试场次 ============ -->
-    <div v-else>
+    <div v-else-if="tab === 'exam'">
         <div class="page-head">
           <h3>考试场次</h3>
         </div>
@@ -186,7 +186,7 @@
     </div>
 
     <!-- 新建/编辑成绩（列表与详情页共用同一弹窗） -->
-    <ScoreEditDialog v-model="showScoreDialog" :score="editingScore" @saved="onScoreSaved" />
+    <ScoreEditDialog v-model="showScoreDialog" :score="editingScore" :default-type="scoreDefaultType" @saved="onScoreSaved" />
 
     <!-- 新建/编辑考试场次（列表与详情页共用同一弹窗） -->
     <ExamEditDialog v-model="showExamDialog" :exam="editingExam" @saved="onExamSaved" />
@@ -210,11 +210,13 @@ const { widths: ew, onDragend: ed } = useColWidths('examList')
 
 const route = useRoute()
 const router = useRouter()
-const tab = ref(route.query.tab === 'exam' ? 'exam' : 'single')
+const tab = ref(route.query.tab === 'exam' ? 'exam' : route.query.tab === 'mock' ? 'mock' : 'single')
 
 // 新建/编辑弹窗：列表与详情页共用同一组件，editingXxx 为 null 表示新建
 const showScoreDialog = ref(false)
 const editingScore = ref(null)
+// 新建成绩时的默认类型：摸底考试页固定为「摸底考试」
+const scoreDefaultType = ref(null)
 const showExamDialog = ref(false)
 const editingExam = ref(null)
 
@@ -236,6 +238,7 @@ function openEdit(row) {
 function openScoreCreate() {
   if (!store.children.length) return ElMessage.warning('请先到「孩子管理」添加孩子')
   editingScore.value = null
+  scoreDefaultType.value = tab.value === 'mock' ? '摸底考试' : null
   showScoreDialog.value = true
 }
 
@@ -281,6 +284,13 @@ async function load() {
   loading.value = true
   try {
     const params = { ...q.value }
+    if (tab.value === 'mock') {
+      // 摸底考试独立列表：类型固定，不受其它筛选影响
+      params.type = '摸底考试'
+    } else if (tab.value === 'single') {
+      // 单科成绩列表不混入摸底考试
+      params.exclude_type = '摸底考试'
+    }
     if (range.value) {
       params.date_from = range.value[0]
       params.date_to = range.value[1]
@@ -325,14 +335,20 @@ onMounted(async () => {
   if (tab.value === 'exam') loadExams()
 })
 
-// 切到场次 TAB 时再加载（首次进入不用白拉一次）
+// 切到考试场次 TAB 时再加载；单科与摸底共用表格，切换时重新取数
 watch(tab, (v) => {
-  if (v === 'exam' && !exams.value.length) loadExams()
+  if (v === 'exam') {
+    if (!exams.value.length) loadExams()
+    return
+  }
+  q.value.type = null
+  load()
 })
 
-// 页头标题：单科/场次
+// 页头标题：单科/摸底/场次
 const pageTitle = computed(() => {
   if (tab.value === 'exam') return '考试场次'
+  if (tab.value === 'mock') return '摸底考试'
   return '单科成绩'
 })
 
@@ -340,14 +356,14 @@ const pageTitle = computed(() => {
 watch(
   () => [route.query.tab, route.query.type],
   ([t, ty]) => {
-    const newTab = t === 'exam' ? 'exam' : 'single'
+    const newTab = t === 'exam' ? 'exam' : t === 'mock' ? 'mock' : 'single'
     if (newTab !== tab.value) {
       tab.value = newTab
     }
     const newType = ty || null
     if (newType !== q.value.type) {
       q.value.type = newType
-      if (newTab === 'single') load()
+      if (newTab !== 'exam') load()
     }
   },
 )

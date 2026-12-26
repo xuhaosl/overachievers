@@ -210,6 +210,7 @@ const pageTitle = computed(
       single: '单元测验',
       total: '期中期末',
       term: '学期排名',
+      mock: '摸底考试',
     })[chartType.value] || '成长曲线',
 )
 
@@ -244,6 +245,7 @@ function render() {
   const typeMap = {
     single: ['单元测试'],
     total: ['期中考试', '期末考试'],
+    mock: ['摸底考试'],
   }
   return renderSingle(typeMap[chartType.value] || [], chartType.value === 'total')
 }
@@ -539,7 +541,8 @@ function termRankTooltip(params) {
 
 // 学期排名数据计算（绘图与导出共用）：该学期成绩 → 人员/各人各科次数/学科顺序与颜色
 function termRankData() {
-  const rows = rawScores.value.filter((x) => x.term === rankTerm.value)
+  // 摸底考试不参与学期排名统计
+  const rows = rawScores.value.filter((x) => x.term === rankTerm.value && x.type !== '摸底考试')
   if (!rows.length) return null
   // 横轴人员：孩子 + 按成绩日期推算班级的全部竞争对手（含 0 次）
   const child = store.children.find((c) => c.id === childId.value)
@@ -579,7 +582,8 @@ function termRankData() {
 
 function renderTermRank() {
   if (!termRankChartEl.value) return
-  const rows = rawScores.value.filter((x) => x.term === rankTerm.value)
+  // 摸底考试不参与学期排名统计
+  const rows = rawScores.value.filter((x) => x.term === rankTerm.value && x.type !== '摸底考试')
   if (!rows.length) {
     termRankEmpty.value = true
     termLegend.value = []
@@ -638,6 +642,7 @@ function exportView() {
   const typeMap = {
     single: ['单元测试'],
     total: ['期中考试', '期末考试'],
+    mock: ['摸底考试'],
   }
   const types = typeMap[chartType.value] || []
   const pickedIds = new Set(subjects.value.map((s) => s.id))

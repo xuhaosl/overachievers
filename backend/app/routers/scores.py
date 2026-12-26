@@ -102,6 +102,7 @@ def list_scores(
     subject_id: int | None = None,
     exam_id: int | None = None,
     type: str | None = None,
+    exclude_type: str | None = None,
     grade: int | None = None,
     term: str | None = None,
     date_from: date_type | None = None,
@@ -121,6 +122,8 @@ def list_scores(
         q = q.where(Score.exam_id == exam_id)
     if type:
         q = q.where(Score.type == type)
+    if exclude_type:
+        q = q.where(Score.type != exclude_type)
     if grade:
         q = q.where(Score.grade == grade)
     if term:

@@ -15,15 +15,16 @@ router = APIRouter(prefix="/stats", tags=["stats"], dependencies=[AuthDep])
 @router.get("/overview", response_model=OverviewOut)
 def overview(child_id: int | None = None, db: Session = Depends(get_db)):
     # 最近考试（最多 2 场）
-    q = select(Exam).options(joinedload(Exam.scores)).order_by(Exam.date.desc(), Exam.id.desc()).limit(2)
+    q = select(Exam).options(joinedload(Exam.scores)).where(Exam.type != "摸底考试").order_by(Exam.date.desc(), Exam.id.desc()).limit(2)
     if child_id:
         q = q.where(Exam.child_id == child_id)
     recent = [_summary(db, e) for e in db.scalars(q).unique().all()]
 
-    # 各科最新成绩
+    # 各科最新成绩（摸底考试不进总览）
     sq = (
         select(Score)
         .options(joinedload(Score.subject))
+        .where(Score.type != "摸底考试")
         .order_by(Score.date.desc(), Score.id.desc())
     )
     if child_id:

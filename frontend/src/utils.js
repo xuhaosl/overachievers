@@ -91,7 +91,7 @@ export function rankText(v, placeholder = '—') {
   return /^\d+(\.\d+)?$/.test(String(v)) ? `第 ${v} 名` : String(v)
 }
 
-export const examTypes = ['单元测试', '期中考试', '期末考试']
+export const examTypes = ['单元测试', '期中考试', '期末考试', '摸底考试']
 
 // 学期推断：第一学期=8月~次年1月，第二学期=2月~7月（与后端规则一致）
 export function inferTerm(dateStr) {

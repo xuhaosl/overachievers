@@ -213,8 +213,9 @@ async function loadChartData() {
       api.get('/scores', { params: { child_id: childId.value } }),
       api.get('/exams', { params: { child_id: childId.value } }),
     ])
-    allScores.value = s.data
-    allExams.value = e.data
+    // 摸底考试不进总览：平均分、图表、最近考试都不统计
+    allScores.value = s.data.filter((x) => x.type !== '摸底考试')
+    allExams.value = e.data.filter((x) => x.type !== '摸底考试')
     renderChart()
   } catch (err) {
     ElMessage.error(errMsg(err))
