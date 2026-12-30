@@ -97,8 +97,10 @@
         allow-drag-last-column
         :row-style="{ cursor: 'pointer' }"
         @row-click="openDetail"
+        @selection-change="onMistakeSelect"
         @header-dragend="onDragend"
       >
+        <el-table-column type="selection" width="42" />
         <el-table-column label="图" :width="widths['图'] || 64">
           <template #default="{ row }">
             <el-image
@@ -283,7 +285,7 @@
     <!-- 生成 PDF 预览 -->
     <el-dialog v-model="printVisible" title="错题预览" width="880px" top="4vh">
       <div class="preview-bar">
-        <span class="muted">范围：{{ printScopeLabel }}，共 {{ filteredMistakes.length }} 道</span>
+        <span class="muted">已选 {{ selectedMistakes.length }} 道（在列表左侧勾选题目）</span>
         <el-checkbox v-model="printWithAnswer" @change="refreshPreview">包含答案与解析</el-checkbox>
       </div>
       <div class="preview-wrap">
@@ -291,7 +293,7 @@
       </div>
       <template #footer>
         <el-button @click="printVisible = false">取消</el-button>
-        <el-button type="primary" :disabled="!filteredMistakes.length" @click="doDownloadPdf">下载 PDF</el-button>
+        <el-button type="primary" :disabled="!selectedMistakes.length" @click="doDownloadPdf">下载 PDF</el-button>
       </template>
     </el-dialog>
 
@@ -361,7 +363,10 @@ const showAnswer = ref(false)
 const reviewGot = ref(0)
 
 const printVisible = ref(false)
-const printWithAnswer = ref(false)
+// 默认包含答案与解析（生成 PDF 时要求有答案、正确答案、解析）
+const printWithAnswer = ref(true)
+// 生成 PDF 的题目范围：用户在列表里勾选的错题
+const selectedMistakes = ref([])
 // PDF 预览内容（iframe srcdoc）
 const previewHtml = ref('')
 
@@ -605,7 +610,9 @@ function editFromDetail() {
   openEdit(detail.value)
 }
 
-function openDetail(row) {
+function openDetail(row, column, event) {
+  // 点复选框只做勾选，不打开详情
+  if (event?.target?.closest?.('input, .el-checkbox')) return
   detail.value = row
   detailVisible.value = true
 }
@@ -701,9 +708,13 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 }
 
-/** 按当前范围拼出 PDF 正文 HTML（预览与下载共用）。 */
+function onMistakeSelect(rows) {
+  selectedMistakes.value = rows
+}
+
+/** 按勾选的错题拼出 PDF 正文 HTML（预览与下载共用）。 */
 function buildPdfHtml() {
-  const rows = filteredMistakes.value
+  const rows = selectedMistakes.value
   const origin = location.origin
   const body = rows
     .map((m, i) => {
@@ -743,7 +754,7 @@ function buildPdfHtml() {
       </section>`
     })
     .join('')
-  const head = `<h2>${esc(childName.value)} · ${esc(printScopeLabel.value)}</h2>
+  const head = `<h2>${esc(childName.value)} · 已选 ${rows.length} 道</h2>
   <div class="meta">共 ${rows.length} 道 · 生成日期 ${new Date().toLocaleDateString('zh-CN')}</div>`
   return head + body
 }
@@ -758,7 +769,7 @@ function previewDocument() {
 
 /** 打开预览：先在软件里看排版效果，确认后再下载。 */
 function openPrintPreview() {
-  if (!filteredMistakes.value.length) return ElMessage.warning('当前范围没有错题')
+  if (!selectedMistakes.value.length) return ElMessage.warning('请先在列表中勾选要生成 PDF 的错题')
   previewHtml.value = previewDocument()
   printVisible.value = true
 }
@@ -768,7 +779,7 @@ function refreshPreview() {
 }
 
 function doDownloadPdf() {
-  const count = filteredMistakes.value.length
+  const count = selectedMistakes.value.length
   if (!count) return
   printVisible.value = false
   generatePdf(buildPdfHtml(), count)
