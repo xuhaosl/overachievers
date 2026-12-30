@@ -110,7 +110,9 @@ oa --json children list
   当前时间范围内摸底考试的「摸底排名」柱状图（跟随顶部时间筛选，不单独选学期）。
 - **错题 PDF 由前端直接生成**：先在错题列表勾选题目（未勾选会提示），入口「生成 PDF」→
   预览弹窗（iframe `srcdoc`）→ 点「下载 PDF」才用 `jspdf` + `html2canvas` 逐题截图拼成 A4
-  文件下载，默认包含答案与解析，全程不调用 `window.print()`；
+  文件下载，默认包含答案与解析，全程不调用 `window.print()`；「开始重做」复用同一套预览导出
+  只含题目的重做卷（勾选优先，未勾选取当前筛选范围且含已掌握），答案由 `printWithAnswer`
+  控制，`subQuestionBlocks` 的 leftover 也必须受该开关约束；
   截图容器不能放在屏幕外或用 `position:fixed`（html2canvas 渲染异常），
   下载文件名必须去掉 `\/:*?"<>|`，否则浏览器会静默丢弃。
 
