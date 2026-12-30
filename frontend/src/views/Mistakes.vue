@@ -314,6 +314,7 @@ import { api, errMsg } from '../api'
 import { store, setChild } from '../store'
 import { useColWidths } from '../utils'
 import { subQuestionBlocks } from '../utils/mistakeQuestionNav'
+import { briefLines } from '../utils/mistakeBrief'
 import { buildUnitCascader } from '../utils/unitCascader'
 import MistakeEditDialog from '../components/MistakeEditDialog.vue'
 import MistakeAiDialog from '../components/MistakeAiDialog.vue'
@@ -614,19 +615,6 @@ async function onMistakeSaved() {
 }
 
 /** 列表摘要：大题合并记录优先列出各错小题，单题只取题干前两行。 */
-function briefLines(stem) {
-  const lines = String(stem || '')
-    .split(/\n+/)
-    .map((x) => x.trim())
-    .filter(Boolean)
-  if (!lines.length) return ['（仅截图）']
-  const subLines = lines.filter((x) => /^[（(]\s*\d+\s*[）)]/.test(x))
-  if (subLines.length) {
-    return subLines.slice(0, 6).map((x) => x.replace(/^[（(]\s*(\d+)\s*[）)]\s*/, '$1. '))
-  }
-  return lines.slice(0, 2)
-}
-
 async function toggleMastered(row) {
   try {
     await api.patch(`/mistakes/${row.id}/mastered`, { mastered: !row.mastered })

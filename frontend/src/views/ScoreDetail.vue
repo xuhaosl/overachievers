@@ -176,10 +176,10 @@
         @selection-change="onPickerChange"
       >
         <el-table-column type="selection" width="44" :selectable="(row) => !row._linked" />
-        <el-table-column label="题目" min-width="320">
+        <el-table-column label="题目" min-width="340">
           <template #default="{ row }">
             <div class="brief-title">{{ row.title || '错题' }}</div>
-            <div class="brief-line">{{ briefStem(row) }}</div>
+            <div v-for="(line, i) in briefLines(row.stem)" :key="i" class="brief-line">{{ line }}</div>
           </template>
         </el-table-column>
         <el-table-column label="题号" width="80">
@@ -229,6 +229,7 @@ import { ElMessage } from 'element-plus'
 import { ChatDotRound, MagicStick } from '@element-plus/icons-vue'
 import { api, errMsg } from '../api'
 import { gradeLabel, ratePercent, rankText, shortTerm } from '../utils'
+import { briefLines } from '../utils/mistakeBrief'
 import ScoreEditDialog from '../components/ScoreEditDialog.vue'
 import MistakeAiDialog from '../components/MistakeAiDialog.vue'
 import MistakeEditDialog from '../components/MistakeEditDialog.vue'
@@ -298,11 +299,6 @@ async function loadLinked() {
   } catch (e) {
     ElMessage.error(errMsg(e))
   }
-}
-
-function briefStem(row) {
-  const line = String(row.stem || '').split(/\n+/).map((x) => x.trim()).filter(Boolean)[0] || ''
-  return line.length > 60 ? `${line.slice(0, 60)}…` : line || '（仅截图）'
 }
 
 async function openPicker() {
