@@ -108,8 +108,9 @@ oa --json children list
   排除它。成绩列表摸底页把「单元」列换成「考次」（同孩子+学科+学期按日期编号，
   见 `frontend/src/utils/mockExam.js`）；成长曲线摸底页除得分/排名曲线外，还有一个统计
   当前时间范围内摸底考试的「摸底排名」柱状图（跟随顶部时间筛选，不单独选学期）。
-- **错题 PDF 由前端直接生成**：`jspdf` + `html2canvas` 逐题截图拼成 A4 并下载，不调用
-  `window.print()`；截图容器不能放在屏幕外或用 `position:fixed`（html2canvas 渲染异常），
+- **错题 PDF 由前端直接生成**：入口是「生成 PDF」→ 预览弹窗（iframe `srcdoc`）→ 点「下载 PDF」
+  才用 `jspdf` + `html2canvas` 逐题截图拼成 A4 文件下载，全程不调用 `window.print()`；
+  截图容器不能放在屏幕外或用 `position:fixed`（html2canvas 渲染异常），
   下载文件名必须去掉 `\/:*?"<>|`，否则浏览器会静默丢弃。
 
 ## 指令文件维护规则（长期有效）

@@ -42,7 +42,7 @@
         <el-button size="small" @click="openSetCreate">新建错题集</el-button>
         <el-button size="small" @click="setManageVisible = true">管理错题集</el-button>
         <el-button size="small" type="warning" plain @click="openReview">开始重做</el-button>
-        <el-button size="small" @click="printVisible = true">生成 PDF</el-button>
+        <el-button size="small" @click="openPrintPreview">生成 PDF</el-button>
       </div>
 
       <div class="set-tabs">
@@ -280,14 +280,18 @@
       <el-result v-else icon="success" title="本轮完成" :sub-title="`已掌握 ${reviewGot} 道错题`" />
     </el-dialog>
 
-    <!-- 生成 PDF -->
-    <el-dialog v-model="printVisible" title="生成 PDF" width="440px">
-      <p class="muted">范围：{{ printScopeLabel }}，共 {{ filteredMistakes.length }} 道</p>
-      <el-checkbox v-model="printWithAnswer">包含答案与解析</el-checkbox>
-      <p class="pdf-tip">点击后直接生成并下载 PDF 文件，不会调用打印机。</p>
+    <!-- 生成 PDF 预览 -->
+    <el-dialog v-model="printVisible" title="错题预览" width="880px" top="4vh">
+      <div class="preview-bar">
+        <span class="muted">范围：{{ printScopeLabel }}，共 {{ filteredMistakes.length }} 道</span>
+        <el-checkbox v-model="printWithAnswer" @change="refreshPreview">包含答案与解析</el-checkbox>
+      </div>
+      <div class="preview-wrap">
+        <iframe :srcdoc="previewHtml" class="preview-frame" title="错题预览" />
+      </div>
       <template #footer>
         <el-button @click="printVisible = false">取消</el-button>
-        <el-button type="primary" :disabled="!filteredMistakes.length" @click="doPrint">生成 PDF</el-button>
+        <el-button type="primary" :disabled="!filteredMistakes.length" @click="doDownloadPdf">下载 PDF</el-button>
       </template>
     </el-dialog>
 
@@ -358,6 +362,8 @@ const reviewGot = ref(0)
 
 const printVisible = ref(false)
 const printWithAnswer = ref(false)
+// PDF 预览内容（iframe srcdoc）
+const previewHtml = ref('')
 
 const childName = computed(() => store.children.find((c) => c.id === childId.value)?.name || '')
 const filteredMistakes = computed(() => mistakes.value)
@@ -695,7 +701,8 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 }
 
-function doPrint() {
+/** 按当前范围拼出 PDF 正文 HTML（预览与下载共用）。 */
+function buildPdfHtml() {
   const rows = filteredMistakes.value
   const origin = location.origin
   const body = rows
@@ -738,8 +745,33 @@ function doPrint() {
     .join('')
   const head = `<h2>${esc(childName.value)} · ${esc(printScopeLabel.value)}</h2>
   <div class="meta">共 ${rows.length} 道 · 生成日期 ${new Date().toLocaleDateString('zh-CN')}</div>`
+  return head + body
+}
+
+/** 预览用的完整文档（iframe srcdoc，与下载的 PDF 排版一致）。 */
+function previewDocument() {
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+    body{margin:0;background:#fff;}
+    ${PDF_STYLE}
+  </style></head><body><div class="pdf-body">${buildPdfHtml()}</div></body></html>`
+}
+
+/** 打开预览：先在软件里看排版效果，确认后再下载。 */
+function openPrintPreview() {
+  if (!filteredMistakes.value.length) return ElMessage.warning('当前范围没有错题')
+  previewHtml.value = previewDocument()
+  printVisible.value = true
+}
+
+function refreshPreview() {
+  if (printVisible.value) previewHtml.value = previewDocument()
+}
+
+function doDownloadPdf() {
+  const count = filteredMistakes.value.length
+  if (!count) return
   printVisible.value = false
-  generatePdf(head + body, rows.length)
+  generatePdf(buildPdfHtml(), count)
 }
 
 // 生成 PDF 用的排版样式（限制在 .pdf-body 内，避免影响页面）
@@ -897,12 +929,30 @@ async function generatePdf(innerHtml, count) {
   color: #909399;
   font-size: 13px;
 }
-/* 生成 PDF 弹窗的操作提示 */
-.pdf-tip {
-  margin: 10px 0 0;
-  color: #909399;
-  font-size: 12px;
-  line-height: 1.6;
+/* PDF 预览 */
+.preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.preview-wrap {
+  display: flex;
+  justify-content: center;
+  overflow: auto;
+  max-height: 68vh;
+  padding: 12px;
+  background: #f5f7fa;
+  border-radius: 6px;
+}
+.preview-frame {
+  width: 794px;
+  height: 62vh;
+  border: 0;
+  background: #fff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.08);
+  flex: none;
 }
 .grow {
   flex: 1;
