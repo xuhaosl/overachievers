@@ -41,7 +41,7 @@
         <span class="grow" />
         <el-button size="small" @click="openSetCreate">新建错题集</el-button>
         <el-button size="small" @click="setManageVisible = true">管理错题集</el-button>
-        <el-button size="small" type="warning" plain @click="openReview">开始重做</el-button>
+        <el-button size="small" type="warning" plain @click="openReviewPaper">开始重做</el-button>
         <el-button size="small" @click="openPrintPreview">生成 PDF</el-button>
       </div>
 
@@ -246,54 +246,18 @@
       </template>
     </el-dialog>
 
-    <!-- 重做模式 -->
-    <el-dialog v-model="reviewVisible" title="错题重做" width="640px" top="6vh" @close="reviewList = []">
-      <template v-if="reviewList.length">
-        <div class="review-head">
-          <span>第 {{ reviewIndex + 1 }} / {{ reviewList.length }} 道</span>
-          <span class="grow" />
-          <el-radio-group v-model="reviewOrder" size="small" :disabled="reviewIndex > 0" @change="reorderReview">
-            <el-radio-button value="order">顺序</el-radio-button>
-            <el-radio-button value="random">随机</el-radio-button>
-          </el-radio-group>
-        </div>
-        <div v-if="reviewCurrent?.image_url" class="review-img-wrap">
-          <el-image :src="reviewCurrent.image_url" :preview-src-list="[reviewCurrent.image_url]" preview-teleported fit="contain" class="review-img" />
-        </div>
-        <div v-if="reviewCurrent?.figure_url" class="review-img-wrap">
-          <el-image :src="reviewCurrent.figure_url" :preview-src-list="[reviewCurrent.figure_url]" preview-teleported fit="contain" class="review-img review-figure" />
-        </div>
-        <div class="review-stem">
-          <span v-if="reviewCurrent?.question_no" class="qn">第 {{ reviewCurrent.question_no }} 题</span>
-          {{ reviewCurrent?.stem || '（仅截图，请对照上方图片）' }}
-        </div>
-        <div v-if="showAnswer" class="review-answer">
-          <div><b>我的答案：</b>{{ reviewCurrent?.my_answer || '-' }}</div>
-          <div><b>正确答案：</b>{{ reviewCurrent?.correct_answer || '-' }}</div>
-          <div><b>解析：</b>{{ reviewCurrent?.explanation || '-' }}</div>
-        </div>
-        <div class="review-actions">
-          <el-button v-if="!showAnswer" @click="showAnswer = true">显示答案</el-button>
-          <span class="grow" />
-          <el-button @click="nextReview(false)">还不会</el-button>
-          <el-button type="success" @click="nextReview(true)">会了</el-button>
-        </div>
-      </template>
-      <el-result v-else icon="success" title="本轮完成" :sub-title="`已掌握 ${reviewGot} 道错题`" />
-    </el-dialog>
-
-    <!-- 生成 PDF 预览 -->
-    <el-dialog v-model="printVisible" title="错题预览" width="880px" top="4vh">
+    <!-- 生成 PDF 预览（也用于重做卷） -->
+    <el-dialog v-model="printVisible" :title="pdfTitle" width="880px" top="4vh">
       <div class="preview-bar">
-        <span class="muted">已选 {{ selectedMistakes.length }} 道（在列表左侧勾选题目）</span>
-        <el-checkbox v-model="printWithAnswer" @change="refreshPreview">包含答案与解析</el-checkbox>
+        <span class="muted">共 {{ pdfRows.length }} 道{{ pdfRows.length ? '' : '（请在列表左侧勾选题目）' }}</span>
+        <el-checkbox v-model="printWithAnswer">包含答案与解析</el-checkbox>
       </div>
       <div class="preview-wrap">
         <iframe :srcdoc="previewHtml" class="preview-frame" title="错题预览" />
       </div>
       <template #footer>
         <el-button @click="printVisible = false">取消</el-button>
-        <el-button type="primary" :disabled="!selectedMistakes.length" @click="doDownloadPdf">下载 PDF</el-button>
+        <el-button type="primary" :disabled="!pdfRows.length" @click="doDownloadPdf">下载 PDF</el-button>
       </template>
     </el-dialog>
 
@@ -314,7 +278,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElLoading, ElMessage, ElMessageBox } from 'element-plus'
 import { jsPDF } from 'jspdf'
 import html2canvas from 'html2canvas'
@@ -355,18 +319,14 @@ const detail = ref(null)
 // 大题合并保存的错题：按小题号拆成逐题块展示
 const detailBlocks = computed(() => (detail.value ? subQuestionBlocks(detail.value) : null))
 
-const reviewVisible = ref(false)
-const reviewList = ref([])
-const reviewIndex = ref(0)
-const reviewOrder = ref('order')
-const showAnswer = ref(false)
-const reviewGot = ref(0)
-
 const printVisible = ref(false)
-// 默认包含答案与解析（生成 PDF 时要求有答案、正确答案、解析）
+// 是否包含答案与解析：生成 PDF 默认带上，重做卷默认不带
 const printWithAnswer = ref(true)
-// 生成 PDF 的题目范围：用户在列表里勾选的错题
+// 用户在列表里勾选的错题
 const selectedMistakes = ref([])
+// 本次导出的题目范围与预览标题（生成 PDF 与重做卷共用同一套预览）
+const pdfRows = ref([])
+const pdfTitle = ref('错题预览')
 // PDF 预览内容（iframe srcdoc）
 const previewHtml = ref('')
 
@@ -384,7 +344,6 @@ const printScopeLabel = computed(() => {
 // props 必须传稳定引用，否则级联控件每次渲染都会重置内部状态
 const unitCascaderProps = { emitPath: false }
 const unitCascaderOptions = computed(() => buildUnitCascader(unitGroups.value))
-const reviewCurrent = computed(() => reviewList.value[reviewIndex.value] || null)
 
 onMounted(async () => {
   if (!store.children.length) {
@@ -652,57 +611,6 @@ async function removeMistake(row) {
   }
 }
 
-/* ---------- 重做 ---------- */
-async function openReview() {
-  try {
-    const params = { child_id: childId.value, notebook_id: selectedNotebook.value?.id, mastered: false }
-    if (selectedSet.value) params.set_id = selectedSet.value
-    if (q.unit_id) params.unit_id = q.unit_id
-    const { data } = await api.get('/mistakes', { params })
-    if (!data.length) {
-      ElMessage.info('当前范围没有未掌握的错题')
-      return
-    }
-    reviewOrder.value = 'order'
-    reviewList.value = data
-    reviewIndex.value = 0
-    showAnswer.value = false
-    reviewGot.value = 0
-    reviewVisible.value = true
-  } catch (e) {
-    ElMessage.error(errMsg(e))
-  }
-}
-
-function reorderReview() {
-  if (reviewOrder.value === 'random') {
-    reviewList.value = [...reviewList.value].sort(() => Math.random() - 0.5)
-  } else {
-    reviewList.value = [...reviewList.value].sort((a, b) => a.id - b.id)
-  }
-  reviewIndex.value = 0
-  showAnswer.value = false
-}
-
-async function nextReview(got) {
-  const cur = reviewCurrent.value
-  if (got) {
-    reviewGot.value += 1
-    try {
-      await api.patch(`/mistakes/${cur.id}/mastered`, { mastered: true })
-    } catch {
-      /* 失败不阻塞重做 */
-    }
-  }
-  if (reviewIndex.value < reviewList.value.length - 1) {
-    reviewIndex.value += 1
-    showAnswer.value = false
-  } else {
-    reviewList.value = []
-    await refreshAll()
-  }
-}
-
 /* ---------- 生成 PDF ---------- */
 function esc(s) {
   return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -712,9 +620,9 @@ function onMistakeSelect(rows) {
   selectedMistakes.value = rows
 }
 
-/** 按勾选的错题拼出 PDF 正文 HTML（预览与下载共用）。 */
-function buildPdfHtml() {
-  const rows = selectedMistakes.value
+/** 按本次导出的范围拼出 PDF 正文 HTML（预览与下载共用）。 */
+function buildPdfHtml(withAnswer = printWithAnswer.value) {
+  const rows = pdfRows.value
   const origin = location.origin
   const body = rows
     .map((m, i) => {
@@ -733,13 +641,13 @@ function buildPdfHtml() {
             .map(
               (b) => `<div class="sub"><div class="sub-head">第 ${esc(b.no)} 小题</div>
                 <div class="stem">${esc(b.stem) || '-'}</div>
-                ${printWithAnswer.value ? ansOf(b) : ''}</div>`,
+                ${withAnswer ? ansOf(b) : ''}</div>`,
             )
             .join('')}
-          ${blocks.leftover ? `<div class="stem">${esc(blocks.leftover)}</div>` : ''}`
+          ${withAnswer && blocks.leftover ? `<div class="stem">${esc(blocks.leftover)}</div>` : ''}`
       } else {
         content = `<div class="stem">${esc(m.stem) || '（仅截图）'}</div>`
-        content += printWithAnswer.value
+        content += withAnswer
           ? `<div class="ans"><p><b>我的答案：</b>${esc(m.my_answer) || '-'}</p>
              <p><b>正确答案：</b>${esc(m.correct_answer) || '-'}</p>
              <p><b>解析：</b>${esc(m.explanation) || '-'}</p>
@@ -760,29 +668,47 @@ function buildPdfHtml() {
 }
 
 /** 预览用的完整文档（iframe srcdoc，与下载的 PDF 排版一致）。 */
-function previewDocument() {
+function previewDocument(withAnswer = printWithAnswer.value) {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
     body{margin:0;background:#fff;}
     ${PDF_STYLE}
-  </style></head><body><div class="pdf-body">${buildPdfHtml()}</div></body></html>`
+  </style></head><body><div class="pdf-body">${buildPdfHtml(withAnswer)}</div></body></html>`
 }
 
 /** 打开预览：先在软件里看排版效果，确认后再下载。 */
 function openPrintPreview() {
   if (!selectedMistakes.value.length) return ElMessage.warning('请先在列表中勾选要生成 PDF 的错题')
-  previewHtml.value = previewDocument()
+  pdfRows.value = selectedMistakes.value
+  pdfTitle.value = '错题预览'
+  printWithAnswer.value = true
+  previewHtml.value = previewDocument(true)
   printVisible.value = true
 }
 
-function refreshPreview() {
-  if (printVisible.value) previewHtml.value = previewDocument()
+/**
+ * 开始重做：导出只含题目的重做卷。
+ * 勾了就只出勾选的，没勾就出当前筛选范围（含已掌握），默认不带答案。
+ */
+function openReviewPaper() {
+  const rows = selectedMistakes.value.length ? selectedMistakes.value : filteredMistakes.value
+  if (!rows.length) return ElMessage.warning('当前范围没有错题')
+  pdfRows.value = rows
+  pdfTitle.value = '重做卷预览'
+  printWithAnswer.value = false
+  previewHtml.value = previewDocument(false)
+  printVisible.value = true
 }
 
+// 勾选「包含答案与解析」时实时刷新预览（不依赖复选框事件，避免点内层元素不触发）
+watch(printWithAnswer, () => {
+  if (printVisible.value) previewHtml.value = previewDocument(printWithAnswer.value)
+})
+
 function doDownloadPdf() {
-  const count = selectedMistakes.value.length
+  const count = pdfRows.value.length
   if (!count) return
   printVisible.value = false
-  generatePdf(buildPdfHtml(), count)
+  generatePdf(buildPdfHtml(printWithAnswer.value), count)
 }
 
 // 生成 PDF 用的排版样式（限制在 .pdf-body 内，避免影响页面）
@@ -983,11 +909,6 @@ async function generatePdf(innerHtml, count) {
   border-radius: 4px;
   border: 1px solid #ebeef5;
 }
-.qn {
-  color: #409eff;
-  font-weight: 600;
-  margin-right: 6px;
-}
 .brief {
   line-height: 1.6;
 }
@@ -1044,40 +965,5 @@ async function generatePdf(innerHtml, count) {
   font-weight: 600;
   color: var(--el-color-primary);
   margin-bottom: 4px;
-}
-.review-head {
-  display: flex;
-  align-items: center;
-  margin-bottom: 10px;
-  color: #606266;
-}
-.review-img-wrap {
-  text-align: center;
-}
-.review-img {
-  max-width: 100%;
-  max-height: 300px;
-}
-.review-figure {
-  max-height: 200px;
-  margin-top: 6px;
-}
-.review-stem {
-  font-size: 15px;
-  line-height: 1.8;
-  margin: 10px 0;
-}
-.review-answer {
-  background: #f7f8fa;
-  border-radius: 6px;
-  padding: 10px 12px;
-  font-size: 13px;
-  line-height: 1.8;
-}
-.review-actions {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-top: 14px;
 }
 </style>
