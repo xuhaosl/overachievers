@@ -284,7 +284,7 @@
     <el-dialog v-model="printVisible" title="生成 PDF" width="440px">
       <p class="muted">范围：{{ printScopeLabel }}，共 {{ filteredMistakes.length }} 道</p>
       <el-checkbox v-model="printWithAnswer">包含答案与解析</el-checkbox>
-      <p class="pdf-tip">点击后会在新窗口打开排版好的错题，在打印窗口的「目标打印机」里选择「另存为 PDF」即可保存为文件。</p>
+      <p class="pdf-tip">点击后直接生成并下载 PDF 文件，不会调用打印机。</p>
       <template #footer>
         <el-button @click="printVisible = false">取消</el-button>
         <el-button type="primary" :disabled="!filteredMistakes.length" @click="doPrint">生成 PDF</el-button>
@@ -309,7 +309,9 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElLoading, ElMessage, ElMessageBox } from 'element-plus'
+import { jsPDF } from 'jspdf'
+import html2canvas from 'html2canvas'
 import { Collection, MagicStick, Plus, Search } from '@element-plus/icons-vue'
 import { api, errMsg } from '../api'
 import { store, setChild } from '../store'
@@ -734,34 +736,98 @@ function doPrint() {
       </section>`
     })
     .join('')
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>错题本</title>
-  <style>
-    body{font-family:"Microsoft YaHei",sans-serif;margin:24px;color:#222;font-size:14px;}
-    h2{font-size:18px;margin:0 0 4px;}
-    .meta{color:#888;font-size:12px;margin-bottom:16px;}
-    .q{page-break-inside:avoid;border-bottom:1px dashed #ccc;padding:10px 0;}
-    .q-head{font-weight:600;margin-bottom:6px;}
-    .img img{max-width:100%;max-height:360px;object-fit:contain;}
-    .img.fig img{max-height:240px;}
-    .stem{line-height:1.7;margin:6px 0;}
-    .ans{color:#555;font-size:13px;background:#f7f7f7;padding:6px 10px;border-radius:4px;}
-    .ans p{margin:2px 0;}
-    .sub{border:1px solid #e5e5e5;border-radius:4px;padding:6px 10px;margin:6px 0;}
-    .sub-head{font-weight:600;font-size:13px;color:#409eff;}
-  </style></head><body>
-  <h2>${esc(childName.value)} · ${esc(printScopeLabel.value)}</h2>
-  <div class="meta">共 ${rows.length} 道 · 生成日期 ${new Date().toLocaleDateString('zh-CN')}</div>
-  ${body}
-  </body></html>`
-  const w = window.open('', '_blank')
-  if (!w) return ElMessage.warning('浏览器拦截了新窗口，请允许弹窗后重试')
-  w.document.write(html)
-  w.document.close()
-  setTimeout(() => {
-    w.focus()
-    w.print()
-  }, 1200)
+  const head = `<h2>${esc(childName.value)} · ${esc(printScopeLabel.value)}</h2>
+  <div class="meta">共 ${rows.length} 道 · 生成日期 ${new Date().toLocaleDateString('zh-CN')}</div>`
   printVisible.value = false
+  generatePdf(head + body, rows.length)
+}
+
+// 生成 PDF 用的排版样式（限制在 .pdf-body 内，避免影响页面）
+const PDF_STYLE = `
+  .pdf-body{font-family:"Microsoft YaHei",sans-serif;padding:24px;color:#222;font-size:14px;background:#fff;}
+  .pdf-body h2{font-size:18px;margin:0 0 4px;}
+  .pdf-body .meta{color:#888;font-size:12px;margin-bottom:16px;}
+  .pdf-body .q{border-bottom:1px dashed #ccc;padding:10px 0;}
+  .pdf-body .q-head{font-weight:600;margin-bottom:6px;}
+  .pdf-body .img img{max-width:100%;max-height:360px;object-fit:contain;}
+  .pdf-body .img.fig img{max-height:240px;}
+  .pdf-body .stem{line-height:1.7;margin:6px 0;}
+  .pdf-body .ans{color:#555;font-size:13px;background:#f7f7f7;padding:6px 10px;border-radius:4px;}
+  .pdf-body .ans p{margin:2px 0;}
+  .pdf-body .sub{border:1px solid #e5e5e5;border-radius:4px;padding:6px 10px;margin:6px 0;}
+  .pdf-body .sub-head{font-weight:600;font-size:13px;color:#409eff;}
+`
+
+/**
+ * 逐题渲染成图片再拼成 A4 PDF 并直接下载，不唤起打印对话框。
+ * 按题分页：一整道题放不下时才换页，尽量避免把题目从中间切断。
+ */
+async function generatePdf(innerHtml, count) {
+  const loading = ElLoading.service({ text: '正在生成 PDF…', background: 'rgba(0,0,0,.35)' })
+  const host = document.createElement('div')
+  // html2canvas 对屏幕外/负坐标元素渲染异常，这里放在左上角并压到内容之下
+  host.style.cssText = 'position:absolute;left:0;top:0;width:794px;background:#fff;z-index:-9999;'
+  host.innerHTML = `<style>${PDF_STYLE}</style><div class="pdf-body" style="width:746px">${innerHtml}</div>`
+  document.body.appendChild(host)
+  try {
+    const body = host.querySelector('.pdf-body')
+    const imgs = Array.from(body.querySelectorAll('img'))
+    // 等图片加载完再截图，避免 PDF 里图片空白
+    await Promise.all(
+      imgs.map((img) =>
+        img.complete
+          ? Promise.resolve()
+          : new Promise((resolve) => {
+              img.onload = resolve
+              img.onerror = resolve
+            }),
+      ),
+    )
+    const head = [body.querySelector('h2'), body.querySelector('.meta')].filter(Boolean)
+    const blocks = [...head, ...body.querySelectorAll('.q')]
+    const pdf = new jsPDF({ unit: 'pt', format: 'a4' })
+    const pageW = pdf.internal.pageSize.getWidth()
+    const pageH = pdf.internal.pageSize.getHeight()
+    const margin = 36
+    const contentW = pageW - margin * 2
+    const maxH = pageH - margin * 2
+    let y = margin
+    for (const el of blocks) {
+      const canvas = await html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true })
+      if (!canvas.width || !canvas.height) continue
+      const ratio = canvas.height / canvas.width
+      let drawW = contentW
+      let drawH = contentW * ratio
+      // 单题超过一页时等比缩到一页内，避免被切开
+      if (drawH > maxH) {
+        drawH = maxH
+        drawW = maxH / ratio
+      }
+      if (y + drawH > pageH - margin && y > margin) {
+        pdf.addPage()
+        y = margin
+      }
+      pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', margin, y, drawW, drawH)
+      y += drawH + 10
+    }
+    const date = new Date().toISOString().slice(0, 10)
+    // 文件名去掉 Windows 非法字符，否则浏览器会静默丢弃下载
+    const safe = (s) =>
+      String(s || '')
+        .replace(/[\\/:*?"<>|]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    const name = `错题-${safe(childName.value) || '孩子'}-${safe(printScopeLabel.value)}-${date}.pdf`
+    pdf.save(name)
+    console.info('[pdf] saved', name)
+    ElMessage.success({ message: `已生成 PDF，共 ${count} 道`, duration: 5000 })
+  } catch (e) {
+    console.error('生成 PDF 失败', e)
+    ElMessage.error(`生成 PDF 失败：${e?.message || e}`)
+  } finally {
+    host.remove()
+    loading.close()
+  }
 }
 </script>
 
