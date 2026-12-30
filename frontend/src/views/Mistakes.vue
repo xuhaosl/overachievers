@@ -42,7 +42,7 @@
         <el-button size="small" @click="openSetCreate">新建错题集</el-button>
         <el-button size="small" @click="setManageVisible = true">管理错题集</el-button>
         <el-button size="small" type="warning" plain @click="openReview">开始重做</el-button>
-        <el-button size="small" @click="printVisible = true">打印</el-button>
+        <el-button size="small" @click="printVisible = true">生成 PDF</el-button>
       </div>
 
       <div class="set-tabs">
@@ -280,13 +280,14 @@
       <el-result v-else icon="success" title="本轮完成" :sub-title="`已掌握 ${reviewGot} 道错题`" />
     </el-dialog>
 
-    <!-- 打印 -->
-    <el-dialog v-model="printVisible" title="打印错题" width="420px">
+    <!-- 生成 PDF -->
+    <el-dialog v-model="printVisible" title="生成 PDF" width="440px">
       <p class="muted">范围：{{ printScopeLabel }}，共 {{ filteredMistakes.length }} 道</p>
-      <el-checkbox v-model="printWithAnswer">打印答案与解析</el-checkbox>
+      <el-checkbox v-model="printWithAnswer">包含答案与解析</el-checkbox>
+      <p class="pdf-tip">点击后会在新窗口打开排版好的错题，在打印窗口的「目标打印机」里选择「另存为 PDF」即可保存为文件。</p>
       <template #footer>
         <el-button @click="printVisible = false">取消</el-button>
-        <el-button type="primary" :disabled="!filteredMistakes.length" @click="doPrint">开始打印</el-button>
+        <el-button type="primary" :disabled="!filteredMistakes.length" @click="doPrint">生成 PDF</el-button>
       </template>
     </el-dialog>
 
@@ -687,7 +688,7 @@ async function nextReview(got) {
   }
 }
 
-/* ---------- 打印 ---------- */
+/* ---------- 生成 PDF ---------- */
 function esc(s) {
   return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 }
@@ -749,7 +750,7 @@ function doPrint() {
     .sub-head{font-weight:600;font-size:13px;color:#409eff;}
   </style></head><body>
   <h2>${esc(childName.value)} · ${esc(printScopeLabel.value)}</h2>
-  <div class="meta">共 ${rows.length} 道 · 打印日期 ${new Date().toLocaleDateString('zh-CN')}</div>
+  <div class="meta">共 ${rows.length} 道 · 生成日期 ${new Date().toLocaleDateString('zh-CN')}</div>
   ${body}
   </body></html>`
   const w = window.open('', '_blank')
@@ -829,6 +830,13 @@ function doPrint() {
 .muted {
   color: #909399;
   font-size: 13px;
+}
+/* 生成 PDF 弹窗的操作提示 */
+.pdf-tip {
+  margin: 10px 0 0;
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.6;
 }
 .grow {
   flex: 1;
